@@ -15,7 +15,7 @@ struct Font
 	const uint16_t* data; // contains only data for character codes 0x20 ... 0x7F.  'height' entries per character cell
 };
 
-// defined in fonts/font.cc
+// defined in fonts/fonts.cc
 extern const std::map<std::string, const Font*> fonts;
 
 // all font names, comma-separated (defined in fonts/fonts.cc)
