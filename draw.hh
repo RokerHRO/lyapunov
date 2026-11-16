@@ -18,6 +18,9 @@ struct Font
 // defined in fonts/font.cc
 extern const std::map<std::string, const Font*> fonts;
 
+// all font names, comma-separated (defined in fonts/fonts.cc)
+std::string font_names();
+
 // public interface: draw into a row-major pixel buffer of size_t(width) * height
 // pixels, x = column (to the right), y = row (downwards)
 template <class PXL>
