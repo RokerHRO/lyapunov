@@ -11,6 +11,7 @@
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
+#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Image.H>
 #include <FL/Fl_Input.H>
@@ -27,6 +28,22 @@
 
 namespace
 {
+
+class PreviewWindow;
+
+class PreviewBox : public Fl_Box
+{
+public:
+	PreviewBox(const int x, const int y, const int w, const int h, PreviewWindow* owner)
+	: Fl_Box(x, y, w, h)
+	, owner_(owner)
+	{}
+
+	void resize(int x, int y, int w, int h) override;
+
+private:
+	PreviewWindow* owner_;
+};
 
 int parse_positive(const char* text, const char* label, const int minimum, const int maximum)
 {
@@ -48,9 +65,10 @@ public:
 	, iterations_(100, 116, 100, 28, "Iterations")
 	, sequence_(100, 154, 120, 28, "Sequence")
 	, type_(100, 192, 120, 28, "Type")
-	, render_button_(20, 238, 200, 32, "Render")
-	, status_(20, 278, 200, 30, "Ready")
-	, preview_(240, 20, 640, 600)
+	, sync_size_(20, 232, 200, 28, "Sync preview size")
+	, render_button_(20, 270, 200, 32, "Render")
+	, status_(20, 310, 200, 30, "Ready")
+	, preview_(240, 20, 640, 600, this)
 	{
 		window_.begin();
 		width_.value("256");
@@ -66,7 +84,10 @@ public:
 		type_.value(0);
 		preview_.box(FL_DOWN_BOX);
 		render_button_.callback(render_callback, this);
+		sync_size_.callback(sync_size_callback, this);
+		window_.resizable(preview_);
 		window_.end();
+		ui_ready_ = true;
 	}
 
 	~PreviewWindow()
@@ -81,6 +102,8 @@ public:
 	}
 
 private:
+	friend class PreviewBox;
+
 	static void render_callback(Fl_Widget*, void* data)
 	{
 		static_cast<PreviewWindow*>(data)->start_render();
@@ -91,12 +114,33 @@ private:
 		static_cast<PreviewWindow*>(data)->finish_render();
 	}
 
+	static void sync_size_callback(Fl_Widget*, void* data)
+	{
+		auto& self = *static_cast<PreviewWindow*>(data);
+		if (self.sync_size_.value())
+			self.update_size_inputs();
+	}
+
+	void preview_resized()
+	{
+		if (ui_ready_ && sync_size_.value())
+			update_size_inputs();
+	}
+
+	void update_size_inputs()
+	{
+		const int width = std::clamp(preview_.w() - 2, 16, 4096);
+		const int height = std::clamp(preview_.h() - 2, 16, 4096);
+		width_.value(std::to_string(width).c_str());
+		height_.value(std::to_string(height).c_str());
+	}
+
 	void start_render()
 	{
 		try
 		{
-			const int width = parse_positive(width_.value(), "Width", 16, 512);
-			const int height = parse_positive(height_.value(), "Height", 16, 512);
+			const int width = parse_positive(width_.value(), "Width", 16, 4096);
+			const int height = parse_positive(height_.value(), "Height", 16, 4096);
 			const int iterations = parse_positive(iterations_.value(), "Iterations", 1, 100000);
 			const std::string sequence = sequence_.value();
 			if (sequence.empty() || !std::all_of(sequence.begin(), sequence.end(), [](const char ch) {
@@ -193,9 +237,11 @@ private:
 	Fl_Int_Input iterations_;
 	Fl_Input sequence_;
 	Fl_Choice type_;
+	Fl_Check_Button sync_size_;
 	Fl_Button render_button_;
 	Fl_Box status_;
-	Fl_Box preview_;
+	PreviewBox preview_;
+	bool ui_ready_ = false;
 	std::thread worker_;
 	std::mutex result_mutex_;
 	std::vector<RGB> completed_pixels_;
@@ -205,6 +251,12 @@ private:
 	std::vector<unsigned char> image_bytes_;
 	std::unique_ptr<Fl_RGB_Image> image_;
 };
+
+void PreviewBox::resize(const int x, const int y, const int w, const int h)
+{
+	Fl_Box::resize(x, y, w, h);
+	owner_->preview_resized();
+}
 
 } // namespace
 
