@@ -10,11 +10,18 @@ On Debian/Ubuntu, install FLTK development files:
 sudo apt install libfltk1.3-dev
 ```
 
-Configure and build the optional GUI target from the repository root:
+Build and install the library once from the repository root, then configure the
+GUI as a separate project. The GUI build links the installed library without
+rebuilding it:
 
 ```sh
-cmake -S . -B build -DLYAPUNOV_BUILD_FLTK_GUI=ON
-cmake --build build --target lyapunov-fltk
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target lyapunovlib
+cmake --install build --prefix "$PWD/install" --component Development
+
+cmake -S gui/fltk -B build-fltk -DCMAKE_PREFIX_PATH="$PWD/install"
+cmake --build build-fltk --target lyapunov-fltk
 ```
 
-The regular build does not require FLTK; the GUI option is off by default.
+Run `build-fltk/lyapunov-fltk` to start the preview client. The regular build
+does not require FLTK; the in-tree GUI option is off by default.

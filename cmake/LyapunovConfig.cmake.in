@@ -1,0 +1,8 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+if(NOT (WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"))
+    find_dependency(OpenMP REQUIRED)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/LyapunovTargets.cmake")
