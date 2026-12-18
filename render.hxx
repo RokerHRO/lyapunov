@@ -64,7 +64,7 @@ void render_lyapunov(std::vector<PXL>& img, const FractalParams& params, const F
 		double* vals = tvals[tn];
 		ftype.per_line(vals, frame, ai);
 
-		fprintf(stderr, "\r%4d of %4d   ", ai, height);
+		render_progress(ai, height);
 		for (int bi = 0; bi < width; ++bi)
 		{
 			ftype.per_pixel(vals, frame, ai, bi);
