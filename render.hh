@@ -6,6 +6,11 @@
 
 #include "fractal_type.hh"
 
+// will be called by render_lyapunov() regularly to inform about the render progress.
+// can be set to another function, e.g. to show progress bar etc.
+// default: points to a function that just print the progress to stderr.
+extern void (*render_progress)(int current, int total);
+
 // public interface: render one frame of the Lyapunov fractal into a row-major
 // pixel buffer of size_t(width) * height pixels (ai = row, bi = column)
 template<class PXL>
