@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <memory>
@@ -13,6 +15,7 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
+#include <FL/Fl_Float_Input.H>
 #include <FL/Fl_Image.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Int_Input.H>
@@ -56,6 +59,22 @@ int parse_positive(const char* text, const char* label, const int minimum, const
 	return int(value);
 }
 
+double parse_coordinate(const char* text, const char* label)
+{
+	char* end = nullptr;
+	const double value = std::strtod(text, &end);
+	if (text[0] == '\0' || *end != '\0' || !std::isfinite(value))
+		throw std::invalid_argument(std::string(label) + " must be a finite number.");
+	return value;
+}
+
+std::string format_coordinate(const double value)
+{
+	char text[32];
+	snprintf(text, sizeof(text), "%.9g", value);
+	return text;
+}
+
 class PreviewWindow
 {
 public:
@@ -66,10 +85,16 @@ public:
 	, iterations_(100, 116, 100, 28, "Iterations")
 	, sequence_(100, 154, 120, 28, "Sequence")
 	, type_(100, 192, 120, 28, "Type")
-	, sync_size_(20, 232, 200, 28, "Sync preview size")
-	, grid_(20, 262, 200, 28, "Coordinate grid")
-	, render_button_(20, 300, 200, 32, "Render")
-	, status_(20, 340, 200, 30, "Ready")
+	, x_min_(55, 252, 70, 26)
+	, x_max_(135, 252, 70, 26)
+	, y_min_(55, 280, 70, 26)
+	, y_max_(135, 280, 70, 26)
+	, z_min_(55, 308, 70, 26)
+	, z_max_(135, 308, 70, 26)
+	, sync_size_(20, 342, 200, 28, "Sync preview size")
+	, grid_(20, 372, 200, 28, "Coordinate grid")
+	, render_button_(20, 410, 200, 32, "Render")
+	, status_(20, 450, 200, 30, "Ready")
 	, preview_(240, 20, 640, 600, this)
 	{
 		window_.begin();
@@ -77,6 +102,17 @@ public:
 		height_.value("256");
 		iterations_.value("400");
 		sequence_.value("BBBABBAAAAAA");
+		x_min_.value("2.4");
+		x_max_.value("3.999");
+		y_min_.value("2.4");
+		y_max_.value("3.999");
+		z_min_.value("2.5");
+		z_max_.value("4");
+		x_axis_.label("X");
+		y_axis_.label("Y");
+		z_axis_.label("Z");
+		min_heading_.label("min");
+		max_heading_.label("max");
 		type_.add("plain");
 		type_.add("circle");
 		type_.add("sphere");
@@ -150,13 +186,23 @@ private:
 			}))
 				throw std::invalid_argument("Sequence must contain only letters A through E.");
 
+			const double x_min = parse_coordinate(x_min_.value(), "X minimum");
+			const double x_max = parse_coordinate(x_max_.value(), "X maximum");
+			const double y_min = parse_coordinate(y_min_.value(), "Y minimum");
+			const double y_max = parse_coordinate(y_max_.value(), "Y maximum");
+			const double z_min = parse_coordinate(z_min_.value(), "Z minimum");
+			const double z_max = parse_coordinate(z_max_.value(), "Z maximum");
+			if (x_min >= x_max || y_min >= y_max || z_min >= z_max)
+				throw std::invalid_argument("Each coordinate minimum must be less than its maximum.");
+
 			const std::string type = type_.text() ? type_.text() : "plain";
 			const bool draw_coordinate_grid = grid_.value() != 0;
 			render_button_.deactivate();
 			status_.label("Rendering...");
 			preview_.redraw();
 
-			worker_ = std::thread([this, width, height, iterations, sequence, type, draw_coordinate_grid] {
+			worker_ = std::thread([this, width, height, iterations, sequence, type, draw_coordinate_grid,
+				x_min, x_max, y_min, y_max, z_min, z_max] {
 				std::vector<RGB> pixels;
 				std::string error;
 				try
@@ -164,7 +210,13 @@ private:
 					omp_set_num_threads(32);
 					FractalParams params;
 					params.a.size = unsigned(height);
+					params.a.min = y_max;
+					params.a.max = y_min;
 					params.b.size = unsigned(width);
+					params.b.min = x_min;
+					params.b.max = x_max;
+					params.c.min = z_min;
+					params.c.max = z_max;
 					params.max_iter = iterations;
 					params.sequence = sequence;
 					auto fractal_type = make_fractal_type(type, params.a, params.b, params.c,
@@ -242,6 +294,17 @@ private:
 	Fl_Int_Input iterations_;
 	Fl_Input sequence_;
 	Fl_Choice type_;
+	Fl_Box min_heading_{55, 224, 70, 26};
+	Fl_Box max_heading_{135, 224, 70, 26};
+	Fl_Box x_axis_{20, 252, 30, 26};
+	Fl_Box y_axis_{20, 280, 30, 26};
+	Fl_Box z_axis_{20, 308, 30, 26};
+	Fl_Float_Input x_min_;
+	Fl_Float_Input x_max_;
+	Fl_Float_Input y_min_;
+	Fl_Float_Input y_max_;
+	Fl_Float_Input z_min_;
+	Fl_Float_Input z_max_;
 	Fl_Check_Button sync_size_;
 	Fl_Check_Button grid_;
 	Fl_Button render_button_;
