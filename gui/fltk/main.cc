@@ -23,6 +23,7 @@
 #include <omp.h>
 
 #include "fractal_type.hh"
+#include "grid.hh"
 #include "render.hh"
 #include "rgb.hh"
 
@@ -66,8 +67,9 @@ public:
 	, sequence_(100, 154, 120, 28, "Sequence")
 	, type_(100, 192, 120, 28, "Type")
 	, sync_size_(20, 232, 200, 28, "Sync preview size")
-	, render_button_(20, 270, 200, 32, "Render")
-	, status_(20, 310, 200, 30, "Ready")
+	, grid_(20, 262, 200, 28, "Coordinate grid")
+	, render_button_(20, 300, 200, 32, "Render")
+	, status_(20, 340, 200, 30, "Ready")
 	, preview_(240, 20, 640, 600, this)
 	{
 		window_.begin();
@@ -149,11 +151,12 @@ private:
 				throw std::invalid_argument("Sequence must contain only letters A through E.");
 
 			const std::string type = type_.text() ? type_.text() : "plain";
+			const bool draw_coordinate_grid = grid_.value() != 0;
 			render_button_.deactivate();
 			status_.label("Rendering...");
 			preview_.redraw();
 
-			worker_ = std::thread([this, width, height, iterations, sequence, type] {
+			worker_ = std::thread([this, width, height, iterations, sequence, type, draw_coordinate_grid] {
 				std::vector<RGB> pixels;
 				std::string error;
 				try
@@ -168,6 +171,8 @@ private:
 						params.d, params.e, {});
 					pixels.resize(size_t(width) * size_t(height));
 					render_lyapunov(pixels, params, *fractal_type, 0);
+					if (draw_coordinate_grid)
+						draw_grid(pixels, params, *fractal_type, false, GridOptions::parse(""));
 				}
 				catch (const std::exception& e)
 				{
@@ -238,6 +243,7 @@ private:
 	Fl_Input sequence_;
 	Fl_Choice type_;
 	Fl_Check_Button sync_size_;
+	Fl_Check_Button grid_;
 	Fl_Button render_button_;
 	Fl_Box status_;
 	PreviewBox preview_;
