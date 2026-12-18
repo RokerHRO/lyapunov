@@ -16,9 +16,11 @@
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Float_Input.H>
+#include <FL/Fl_Group.H>
 #include <FL/Fl_Image.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Int_Input.H>
+#include <FL/Fl_Round_Button.H>
 #include <FL/Fl_RGB_Image.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_ask.H>
@@ -44,6 +46,7 @@ public:
 	{}
 
 	void resize(int x, int y, int w, int h) override;
+	int handle(int event) override;
 
 private:
 	PreviewWindow* owner_;
@@ -79,7 +82,7 @@ class PreviewWindow
 {
 public:
 	PreviewWindow()
-	: window_(900, 640, "Lyapunov preview")
+	: window_(900, 680, "Lyapunov preview")
 	, width_(100, 40, 100, 28, "Width")
 	, height_(100, 78, 100, 28, "Height")
 	, iterations_(100, 116, 100, 28, "Iterations")
@@ -95,7 +98,10 @@ public:
 	, grid_(20, 372, 200, 28, "Coordinate grid")
 	, render_button_(20, 410, 200, 32, "Render")
 	, status_(20, 450, 200, 30, "Ready")
-	, preview_(240, 20, 640, 600, this)
+	, preview_(240, 20, 640, 560, this)
+	, zoom_in_(240, 590, 190, 30, "Zoom in 125%")
+	, center_point_(430, 590, 190, 30, "Center here")
+	, zoom_out_(620, 590, 190, 30, "Zoom out 125%")
 	{
 		window_.begin();
 		width_.value("256");
@@ -121,6 +127,11 @@ public:
 		type_.add("zoom");
 		type_.value(0);
 		preview_.box(FL_DOWN_BOX);
+		preview_.align(FL_ALIGN_INSIDE | FL_ALIGN_CENTER);
+		zoom_in_.type(FL_RADIO_BUTTON);
+		center_point_.type(FL_RADIO_BUTTON);
+		zoom_out_.type(FL_RADIO_BUTTON);
+		zoom_in_.value(1);
 		render_button_.callback(render_callback, this);
 		sync_size_.callback(sync_size_callback, this);
 		window_.resizable(preview_);
@@ -171,6 +182,58 @@ private:
 		const int height = std::clamp(preview_.h() - 2, 16, 4096);
 		width_.value(std::to_string(width).c_str());
 		height_.value(std::to_string(height).c_str());
+	}
+
+	void update_preview_image()
+	{
+		if (!source_image_)
+			return;
+
+		const double scale = std::min(double(std::max(1, preview_.w() - 4)) / source_image_->w(),
+			double(std::max(1, preview_.h() - 4)) / source_image_->h());
+		display_width_ = std::max(1, int(source_image_->w() * scale));
+		display_height_ = std::max(1, int(source_image_->h() * scale));
+		display_x_ = (preview_.w() - display_width_) / 2;
+		display_y_ = (preview_.h() - display_height_) / 2;
+		display_image_.reset(source_image_->copy(display_width_, display_height_));
+		preview_.image(display_image_.get());
+		preview_.redraw();
+	}
+
+	void preview_clicked(const int x, const int y)
+	{
+		if (!render_button_.active() || !source_image_ || x < display_x_ || x >= display_x_ + display_width_ ||
+			y < display_y_ || y >= display_y_ + display_height_)
+			return;
+
+		try
+		{
+			const double x_min = parse_coordinate(x_min_.value(), "X minimum");
+			const double x_max = parse_coordinate(x_max_.value(), "X maximum");
+			const double y_min = parse_coordinate(y_min_.value(), "Y minimum");
+			const double y_max = parse_coordinate(y_max_.value(), "Y maximum");
+			const double u = double(x - display_x_) / display_width_;
+			const double v = double(y - display_y_) / display_height_;
+			const double center_x = x_min + u * (x_max - x_min);
+			const double center_y = y_max - v * (y_max - y_min);
+			double zoom = 1.0;
+			if (zoom_in_.value())
+				zoom = 1.25;
+			else if (zoom_out_.value())
+				zoom = 0.8;
+
+			const double half_width = (x_max - x_min) / (2.0 * zoom);
+			const double half_height = (y_max - y_min) / (2.0 * zoom);
+			x_min_.value(format_coordinate(center_x - half_width).c_str());
+			x_max_.value(format_coordinate(center_x + half_width).c_str());
+			y_min_.value(format_coordinate(center_y - half_height).c_str());
+			y_max_.value(format_coordinate(center_y + half_height).c_str());
+			start_render();
+		}
+		catch (const std::exception& e)
+		{
+			fl_alert("%s", e.what());
+		}
 	}
 
 	void start_render()
@@ -274,6 +337,9 @@ private:
 			return;
 		}
 
+		display_image_.reset();
+		source_image_.reset();
+		preview_.image(nullptr);
 		image_bytes_.resize(pixels.size() * 3);
 		for (size_t i = 0; i < pixels.size(); ++i)
 		{
@@ -281,9 +347,8 @@ private:
 			image_bytes_[i * 3 + 1] = pixels[i].g;
 			image_bytes_[i * 3 + 2] = pixels[i].b;
 		}
-		preview_.image(nullptr);
-		image_.reset(new Fl_RGB_Image(image_bytes_.data(), width, height, 3));
-		preview_.image(image_.get());
+		source_image_.reset(new Fl_RGB_Image(image_bytes_.data(), width, height, 3));
+		update_preview_image();
 		status_.label("Render complete");
 		preview_.redraw();
 	}
@@ -310,6 +375,9 @@ private:
 	Fl_Button render_button_;
 	Fl_Box status_;
 	PreviewBox preview_;
+	Fl_Round_Button zoom_in_;
+	Fl_Round_Button center_point_;
+	Fl_Round_Button zoom_out_;
 	bool ui_ready_ = false;
 	std::thread worker_;
 	std::mutex result_mutex_;
@@ -318,13 +386,29 @@ private:
 	int completed_height_ = 0;
 	std::string completed_error_;
 	std::vector<unsigned char> image_bytes_;
-	std::unique_ptr<Fl_RGB_Image> image_;
+	std::unique_ptr<Fl_RGB_Image> source_image_;
+	std::unique_ptr<Fl_Image> display_image_;
+	int display_x_ = 0;
+	int display_y_ = 0;
+	int display_width_ = 0;
+	int display_height_ = 0;
 };
 
 void PreviewBox::resize(const int x, const int y, const int w, const int h)
 {
 	Fl_Box::resize(x, y, w, h);
 	owner_->preview_resized();
+	owner_->update_preview_image();
+}
+
+int PreviewBox::handle(const int event)
+{
+	if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE)
+	{
+		owner_->preview_clicked(Fl::event_x() - x(), Fl::event_y() - y());
+		return 1;
+	}
+	return Fl_Box::handle(event);
 }
 
 } // namespace
