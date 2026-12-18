@@ -1,0 +1,217 @@
+#include <algorithm>
+#include <cstdlib>
+#include <exception>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <FL/Fl.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Choice.H>
+#include <FL/Fl_Image.H>
+#include <FL/Fl_Input.H>
+#include <FL/Fl_Int_Input.H>
+#include <FL/Fl_RGB_Image.H>
+#include <FL/Fl_Window.H>
+#include <FL/fl_ask.H>
+
+#include <omp.h>
+
+#include "fractal_type.hh"
+#include "render.hh"
+#include "rgb.hh"
+
+namespace
+{
+
+int parse_positive(const char* text, const char* label, const int minimum, const int maximum)
+{
+	char* end = nullptr;
+	const long value = std::strtol(text, &end, 10);
+	if (text[0] == '\0' || *end != '\0' || value < minimum || value > maximum)
+		throw std::invalid_argument(std::string(label) + " must be between " +
+			std::to_string(minimum) + " and " + std::to_string(maximum) + ".");
+	return int(value);
+}
+
+class PreviewWindow
+{
+public:
+	PreviewWindow()
+	: window_(900, 640, "Lyapunov preview")
+	, width_(100, 40, 100, 28, "Width")
+	, height_(100, 78, 100, 28, "Height")
+	, iterations_(100, 116, 100, 28, "Iterations")
+	, sequence_(100, 154, 120, 28, "Sequence")
+	, type_(100, 192, 120, 28, "Type")
+	, render_button_(20, 238, 200, 32, "Render")
+	, status_(20, 278, 200, 30, "Ready")
+	, preview_(240, 20, 640, 600)
+	{
+		window_.begin();
+		width_.value("256");
+		height_.value("256");
+		iterations_.value("400");
+		sequence_.value("BBBABBAAAAAA");
+		type_.add("plain");
+		type_.add("circle");
+		type_.add("sphere");
+		type_.add("tileable");
+		type_.add("tileable-loop");
+		type_.add("zoom");
+		type_.value(0);
+		preview_.box(FL_DOWN_BOX);
+		render_button_.callback(render_callback, this);
+		window_.end();
+	}
+
+	~PreviewWindow()
+	{
+		if (worker_.joinable())
+			worker_.join();
+	}
+
+	void show()
+	{
+		window_.show();
+	}
+
+private:
+	static void render_callback(Fl_Widget*, void* data)
+	{
+		static_cast<PreviewWindow*>(data)->start_render();
+	}
+
+	static void finish_callback(void* data)
+	{
+		static_cast<PreviewWindow*>(data)->finish_render();
+	}
+
+	void start_render()
+	{
+		try
+		{
+			const int width = parse_positive(width_.value(), "Width", 16, 512);
+			const int height = parse_positive(height_.value(), "Height", 16, 512);
+			const int iterations = parse_positive(iterations_.value(), "Iterations", 1, 100000);
+			const std::string sequence = sequence_.value();
+			if (sequence.empty() || !std::all_of(sequence.begin(), sequence.end(), [](const char ch) {
+				return ch >= 'A' && ch <= 'E';
+			}))
+				throw std::invalid_argument("Sequence must contain only letters A through E.");
+
+			const std::string type = type_.text() ? type_.text() : "plain";
+			render_button_.deactivate();
+			status_.label("Rendering...");
+			preview_.redraw();
+
+			worker_ = std::thread([this, width, height, iterations, sequence, type] {
+				std::vector<RGB> pixels;
+				std::string error;
+				try
+				{
+					omp_set_num_threads(32);
+					FractalParams params;
+					params.a.size = unsigned(height);
+					params.b.size = unsigned(width);
+					params.max_iter = iterations;
+					params.sequence = sequence;
+					auto fractal_type = make_fractal_type(type, params.a, params.b, params.c,
+						params.d, params.e, {});
+					pixels.resize(size_t(width) * size_t(height));
+					render_lyapunov(pixels, params, *fractal_type, 0);
+				}
+				catch (const std::exception& e)
+				{
+					error = e.what();
+				}
+				catch (...)
+				{
+					error = "Rendering failed with an unknown error.";
+				}
+				{
+					std::lock_guard<std::mutex> lock(result_mutex_);
+					completed_pixels_ = std::move(pixels);
+					completed_width_ = width;
+					completed_height_ = height;
+					completed_error_ = std::move(error);
+				}
+				Fl::awake(finish_callback, this);
+			});
+		}
+		catch (const std::exception& e)
+		{
+			fl_alert("%s", e.what());
+		}
+	}
+
+	void finish_render()
+	{
+		if (worker_.joinable())
+			worker_.join();
+
+		std::vector<RGB> pixels;
+		int width, height;
+		std::string error;
+		{
+			std::lock_guard<std::mutex> lock(result_mutex_);
+			pixels = std::move(completed_pixels_);
+			width = completed_width_;
+			height = completed_height_;
+			error = std::move(completed_error_);
+		}
+
+		render_button_.activate();
+		if (!error.empty())
+		{
+			status_.label("Render failed");
+			fl_alert("%s", error.c_str());
+			return;
+		}
+
+		image_bytes_.resize(pixels.size() * 3);
+		for (size_t i = 0; i < pixels.size(); ++i)
+		{
+			image_bytes_[i * 3] = pixels[i].r;
+			image_bytes_[i * 3 + 1] = pixels[i].g;
+			image_bytes_[i * 3 + 2] = pixels[i].b;
+		}
+		preview_.image(nullptr);
+		image_.reset(new Fl_RGB_Image(image_bytes_.data(), width, height, 3));
+		preview_.image(image_.get());
+		status_.label("Render complete");
+		preview_.redraw();
+	}
+
+	Fl_Window window_;
+	Fl_Int_Input width_;
+	Fl_Int_Input height_;
+	Fl_Int_Input iterations_;
+	Fl_Input sequence_;
+	Fl_Choice type_;
+	Fl_Button render_button_;
+	Fl_Box status_;
+	Fl_Box preview_;
+	std::thread worker_;
+	std::mutex result_mutex_;
+	std::vector<RGB> completed_pixels_;
+	int completed_width_ = 0;
+	int completed_height_ = 0;
+	std::string completed_error_;
+	std::vector<unsigned char> image_bytes_;
+	std::unique_ptr<Fl_RGB_Image> image_;
+};
+
+} // namespace
+
+int main()
+{
+	Fl::lock();
+	PreviewWindow app;
+	app.show();
+	return Fl::run();
+}

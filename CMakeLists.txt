@@ -19,6 +19,8 @@ endif()
 
 set(CMAKE_CXX_FLAGS_DEBUG "-ggdb")
 
+option(LYAPUNOV_BUILD_FLTK_GUI "Build the optional FLTK preview GUI" OFF)
+
 if(WIN32 AND NOT MSVC)
     # Statically link GCC's standard libraries, but allow shared runtimes such as OpenMP.
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static-libgcc -static-libstdc++")
@@ -68,6 +70,10 @@ target_link_libraries(gen_poses PRIVATE lyapunovlib)
 add_executable(generate_font generate_font.cc)
 
 add_executable(lissa_overview lissajous.cc lissa_overview.cc)
+
+if(LYAPUNOV_BUILD_FLTK_GUI)
+    add_subdirectory(gui/fltk)
+endif()
 
 install(TARGETS lyapunov gen_zoom gen-ab-sequences gen_poses generate_font lissa_overview
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
