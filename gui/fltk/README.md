@@ -2,7 +2,9 @@
 
 This minimal single-frame preview client uses the public `lyapunovlib` API.
 Its widgets are created in C++ rather than Fluid, keeping the example free of
-generated UI sources. It uses APIs available in both FLTK 1.3 and 1.4.
+generated UI sources. It uses APIs available in both FLTK 1.3 and 1.4. The
+resizable preview supports optional size synchronization, grid rendering,
+editable X/Y/Z ranges, and click-to-zoom, recenter, or zoom-out actions.
 
 On Debian/Ubuntu, install FLTK development files:
 
