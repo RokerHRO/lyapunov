@@ -17,11 +17,11 @@
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Float_Input.H>
 #include <FL/Fl_Group.H>
-#include <FL/Fl_Image.H>
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Int_Input.H>
 #include <FL/Fl_Round_Button.H>
 #include <FL/Fl_RGB_Image.H>
+#include <FL/Fl_Scroll.H>
 #include <FL/Fl_Window.H>
 #include <FL/fl_ask.H>
 
@@ -37,6 +37,20 @@ namespace
 
 class PreviewWindow;
 
+class PreviewScroll : public Fl_Scroll
+{
+public:
+	PreviewScroll(const int x, const int y, const int w, const int h, PreviewWindow* owner)
+	: Fl_Scroll(x, y, w, h)
+	, owner_(owner)
+	{}
+
+	void resize(int x, int y, int w, int h) override;
+
+private:
+	PreviewWindow* owner_;
+};
+
 class PreviewBox : public Fl_Box
 {
 public:
@@ -45,7 +59,6 @@ public:
 	, owner_(owner)
 	{}
 
-	void resize(int x, int y, int w, int h) override;
 	int handle(int event) override;
 
 private:
@@ -109,7 +122,8 @@ public:
 	, grid_(20, 428, 200, 28, "Coordinate grid")
 	, render_button_(20, 466, 200, 32, "Render")
 	, status_(20, 506, 200, 30, "Ready")
-	, preview_(240, 20, 640, 560, this)
+	, preview_scroll_(nullptr)
+	, preview_(nullptr)
 	, zoom_in_(240, 590, 190, 30, "Zoom in 125%")
 	, center_point_(430, 590, 190, 30, "Center here")
 	, zoom_out_(620, 590, 190, 30, "Zoom out 125%")
@@ -141,15 +155,21 @@ public:
 		type_.add("tileable-loop");
 		type_.add("zoom");
 		type_.value(0);
-		preview_.box(FL_DOWN_BOX);
-		preview_.align(FL_ALIGN_INSIDE | FL_ALIGN_CENTER);
 		zoom_in_.type(FL_RADIO_BUTTON);
 		center_point_.type(FL_RADIO_BUTTON);
 		zoom_out_.type(FL_RADIO_BUTTON);
 		zoom_in_.value(1);
 		render_button_.callback(render_callback, this);
 		sync_size_.callback(sync_size_callback, this);
-		window_.resizable(preview_);
+		preview_scroll_ = new PreviewScroll(240, 20, 640, 560, this);
+		preview_scroll_->box(FL_DOWN_BOX);
+		preview_scroll_->begin();
+		preview_ = new PreviewBox(240 + Fl::box_dx(preview_scroll_->box()),
+			20 + Fl::box_dy(preview_scroll_->box()), 1, 1, this);
+		preview_->box(FL_NO_BOX);
+		preview_->align(FL_ALIGN_INSIDE | FL_ALIGN_CENTER);
+		preview_scroll_->end();
+		window_.resizable(preview_scroll_);
 		window_.end();
 		ui_ready_ = true;
 	}
@@ -167,6 +187,7 @@ public:
 
 private:
 	friend class PreviewBox;
+	friend class PreviewScroll;
 
 	static void render_callback(Fl_Widget*, void* data)
 	{
@@ -193,8 +214,8 @@ private:
 
 	void update_size_inputs()
 	{
-		const int width = std::clamp(preview_.w() - 2, 16, 4096);
-		const int height = std::clamp(preview_.h() - 2, 16, 4096);
+		const int width = std::clamp(preview_scroll_->w() - Fl::box_dw(preview_scroll_->box()), 16, 4096);
+		const int height = std::clamp(preview_scroll_->h() - Fl::box_dh(preview_scroll_->box()), 16, 4096);
 		width_.value(std::to_string(width).c_str());
 		height_.value(std::to_string(height).c_str());
 		adjust_x_range_for_aspect(width, height);
@@ -221,21 +242,19 @@ private:
 		if (!source_image_)
 			return;
 
-		const double scale = std::min(double(std::max(1, preview_.w() - 4)) / source_image_->w(),
-			double(std::max(1, preview_.h() - 4)) / source_image_->h());
-		display_width_ = std::max(1, int(source_image_->w() * scale));
-		display_height_ = std::max(1, int(source_image_->h() * scale));
-		display_x_ = (preview_.w() - display_width_) / 2;
-		display_y_ = (preview_.h() - display_height_) / 2;
-		display_image_.reset(source_image_->copy(display_width_, display_height_));
-		preview_.image(display_image_.get());
-		preview_.redraw();
+		preview_->resize(preview_scroll_->x() + Fl::box_dx(preview_scroll_->box()),
+			preview_scroll_->y() + Fl::box_dy(preview_scroll_->box()),
+			source_image_->w(), source_image_->h());
+		preview_->image(source_image_.get());
+		preview_scroll_->init_sizes();
+		preview_scroll_->scroll_to(0, 0);
+		preview_scroll_->redraw();
 	}
 
 	void preview_clicked(const int x, const int y)
 	{
-		if (!render_button_.active() || !source_image_ || x < display_x_ || x >= display_x_ + display_width_ ||
-			y < display_y_ || y >= display_y_ + display_height_)
+		if (!render_button_.active() || !source_image_ || x < 0 || x >= source_image_->w() ||
+			y < 0 || y >= source_image_->h())
 			return;
 
 		try
@@ -244,8 +263,8 @@ private:
 			const double x_max = parse_coordinate(x_max_.value(), "X maximum");
 			const double y_min = parse_coordinate(y_min_.value(), "Y minimum");
 			const double y_max = parse_coordinate(y_max_.value(), "Y maximum");
-			const double u = double(x - display_x_) / display_width_;
-			const double v = double(y - display_y_) / display_height_;
+			const double u = double(x) / source_image_->w();
+			const double v = double(y) / source_image_->h();
 			const double center_x = x_min + u * (x_max - x_min);
 			const double center_y = y_max - v * (y_max - y_min);
 			double zoom = 1.0;
@@ -296,7 +315,7 @@ private:
 			const bool draw_coordinate_grid = grid_.value() != 0;
 			render_button_.deactivate();
 			status_.label("Rendering...");
-			preview_.redraw();
+			preview_->redraw();
 
 			worker_ = std::thread([this, width, height, iterations, sequence, type, draw_coordinate_grid,
 				x_min, x_max, y_min, y_max, z_min, z_max, d, e] {
@@ -373,9 +392,8 @@ private:
 			return;
 		}
 
-		display_image_.reset();
+		preview_->image(nullptr);
 		source_image_.reset();
-		preview_.image(nullptr);
 		image_bytes_.resize(pixels.size() * 3);
 		for (size_t i = 0; i < pixels.size(); ++i)
 		{
@@ -386,7 +404,7 @@ private:
 		source_image_.reset(new Fl_RGB_Image(image_bytes_.data(), width, height, 3));
 		update_preview_image();
 		status_.label("Render complete");
-		preview_.redraw();
+		preview_->redraw();
 	}
 
 	Fl_Window window_;
@@ -414,7 +432,8 @@ private:
 	Fl_Check_Button grid_;
 	Fl_Button render_button_;
 	Fl_Box status_;
-	PreviewBox preview_;
+	PreviewScroll* preview_scroll_;
+	PreviewBox* preview_;
 	Fl_Round_Button zoom_in_;
 	Fl_Round_Button center_point_;
 	Fl_Round_Button zoom_out_;
@@ -427,18 +446,12 @@ private:
 	std::string completed_error_;
 	std::vector<unsigned char> image_bytes_;
 	std::unique_ptr<Fl_RGB_Image> source_image_;
-	std::unique_ptr<Fl_Image> display_image_;
-	int display_x_ = 0;
-	int display_y_ = 0;
-	int display_width_ = 0;
-	int display_height_ = 0;
 };
 
-void PreviewBox::resize(const int x, const int y, const int w, const int h)
+void PreviewScroll::resize(const int x, const int y, const int w, const int h)
 {
-	Fl_Box::resize(x, y, w, h);
+	Fl_Scroll::resize(x, y, w, h);
 	owner_->preview_resized();
-	owner_->update_preview_image();
 }
 
 int PreviewBox::handle(const int event)
