@@ -103,10 +103,12 @@ public:
 	, y_max_(135, 280, 70, 26)
 	, z_min_(55, 308, 70, 26)
 	, z_max_(135, 308, 70, 26)
-	, sync_size_(20, 342, 200, 28, "Sync preview size")
-	, grid_(20, 372, 200, 28, "Coordinate grid")
-	, render_button_(20, 410, 200, 32, "Render")
-	, status_(20, 450, 200, 30, "Ready")
+	, d_value_(55, 336, 150, 26)
+	, e_value_(55, 364, 150, 26)
+	, sync_size_(20, 398, 200, 28, "Sync preview size")
+	, grid_(20, 428, 200, 28, "Coordinate grid")
+	, render_button_(20, 466, 200, 32, "Render")
+	, status_(20, 506, 200, 30, "Ready")
 	, preview_(240, 20, 640, 560, this)
 	, zoom_in_(240, 590, 190, 30, "Zoom in 125%")
 	, center_point_(430, 590, 190, 30, "Center here")
@@ -123,9 +125,13 @@ public:
 		y_max_.value("3.999");
 		z_min_.value("2.5");
 		z_max_.value("4");
+		d_value_.value("3.7");
+		e_value_.value("3");
 		x_axis_.label("X");
 		y_axis_.label("Y");
 		z_axis_.label("Z");
+		d_axis_.label("D");
+		e_axis_.label("E");
 		min_heading_.label("min");
 		max_heading_.label("max");
 		type_.add("plain");
@@ -281,6 +287,8 @@ private:
 			const double y_max = parse_coordinate(y_max_.value(), "Y maximum");
 			const double z_min = parse_coordinate(z_min_.value(), "Z minimum");
 			const double z_max = parse_coordinate(z_max_.value(), "Z maximum");
+			const double d = parse_coordinate(d_value_.value(), "D");
+			const double e = parse_coordinate(e_value_.value(), "E");
 			if (x_min >= x_max || y_min >= y_max || z_min >= z_max)
 				throw std::invalid_argument("Each coordinate minimum must be less than its maximum.");
 
@@ -291,7 +299,7 @@ private:
 			preview_.redraw();
 
 			worker_ = std::thread([this, width, height, iterations, sequence, type, draw_coordinate_grid,
-				x_min, x_max, y_min, y_max, z_min, z_max] {
+				x_min, x_max, y_min, y_max, z_min, z_max, d, e] {
 				std::vector<RGB> pixels;
 				std::string error;
 				try
@@ -306,6 +314,8 @@ private:
 					params.b.max = x_max;
 					params.c.min = z_min;
 					params.c.max = z_max;
+					params.d = d;
+					params.e = e;
 					params.max_iter = iterations;
 					params.sequence = sequence;
 					auto fractal_type = make_fractal_type(type, params.a, params.b, params.c,
@@ -390,12 +400,16 @@ private:
 	Fl_Box x_axis_{20, 252, 30, 26};
 	Fl_Box y_axis_{20, 280, 30, 26};
 	Fl_Box z_axis_{20, 308, 30, 26};
+	Fl_Box d_axis_{20, 336, 30, 26};
+	Fl_Box e_axis_{20, 364, 30, 26};
 	Fl_Float_Input x_min_;
 	Fl_Float_Input x_max_;
 	Fl_Float_Input y_min_;
 	Fl_Float_Input y_max_;
 	Fl_Float_Input z_min_;
 	Fl_Float_Input z_max_;
+	Fl_Float_Input d_value_;
+	Fl_Float_Input e_value_;
 	Fl_Check_Button sync_size_;
 	Fl_Check_Button grid_;
 	Fl_Button render_button_;
