@@ -51,6 +51,7 @@ void render_lyapunov(std::vector<PXL>& img, const FractalParams& params, const F
 
 	constexpr unsigned THREADS = 32;
 	double tvals[THREADS][5] = { };
+	int completed_lines = 0;
 
 	for (auto & tval : tvals)
 	{
@@ -64,7 +65,6 @@ void render_lyapunov(std::vector<PXL>& img, const FractalParams& params, const F
 		double* vals = tvals[tn];
 		ftype.per_line(vals, frame, ai);
 
-		render_progress(ai, height);
 		for (int bi = 0; bi < width; ++bi)
 		{
 			ftype.per_pixel(vals, frame, ai, bi);
@@ -111,6 +111,10 @@ void render_lyapunov(std::vector<PXL>& img, const FractalParams& params, const F
 			}
 			const double lambda = diverged ? 1e30 : sum_log_deriv / (params.max_iter*params.sequence.length());
 			img[size_t(ai) * width + bi] = lambda2pxl<PXL>(lambda, params);
+		}
+#pragma omp critical(render_progress_update)
+		{
+			render_progress(++completed_lines, height);
 		}
 	}
 

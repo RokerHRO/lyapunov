@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +23,7 @@
 #include <FL/Fl_Input.H>
 #include <FL/Fl_Int_Input.H>
 #include <FL/Fl_Multiline_Input.H>
+#include <FL/Fl_Progress.H>
 #include <FL/Fl_Round_Button.H>
 #include <FL/Fl_RGB_Image.H>
 #include <FL/Fl_Scroll.H>
@@ -150,7 +152,7 @@ public:
 	, render_button_(20, 466, 200, 32, "Render")
 	, command_button_(20, 506, 200, 32, "Command line")
 	, save_button_(20, 544, 200, 32, "Save image")
-	, status_(20, 582, 200, 30, "Ready")
+	, progress_(20, 582, 200, 30, "Ready")
 	, preview_scroll_(nullptr)
 	, preview_(nullptr)
 	, zoom_in_(240, 590, 190, 30, "Zoom in 200%")
@@ -192,6 +194,12 @@ public:
 		command_button_.callback(command_callback, this);
 		save_button_.callback(save_callback, this);
 		sync_size_.callback(sync_size_callback, this);
+		progress_.minimum(0);
+		progress_.maximum(1);
+		progress_.value(0);
+		previous_render_progress_ = render_progress;
+		progress_target_.store(this);
+		render_progress = render_progress_callback;
 		preview_scroll_ = new PreviewScroll(240, 20, 640, 560, this);
 		preview_scroll_->box(FL_DOWN_BOX);
 		preview_scroll_->begin();
@@ -209,6 +217,11 @@ public:
 	{
 		if (worker_.joinable())
 			worker_.join();
+		if (progress_target_.load() == this)
+		{
+			render_progress = previous_render_progress_;
+			progress_target_.store(nullptr);
+		}
 	}
 
 	void show()
@@ -238,6 +251,17 @@ private:
 	static void finish_callback(void* data)
 	{
 		static_cast<PreviewWindow*>(data)->finish_render();
+	}
+
+	static void progress_update_callback(void* data)
+	{
+		static_cast<PreviewWindow*>(data)->update_progress_bar();
+	}
+
+	static void render_progress_callback(const int current, const int total)
+	{
+		if (auto* target = progress_target_.load())
+			target->queue_progress_update(current, total);
 	}
 
 	static void sync_size_callback(Fl_Widget*, void* data)
@@ -400,6 +424,37 @@ private:
 		}
 	}
 
+	void queue_progress_update(const int current, const int total)
+	{
+		if (!rendering_.load())
+			return;
+		progress_total_.store(total);
+		int latest = progress_current_.load();
+		while (latest < current)
+		{
+			if (progress_current_.compare_exchange_weak(latest, current))
+			{
+				latest = current;
+				break;
+			}
+		}
+		const int interval = progress_update_interval_.load();
+		if (latest == total || latest % interval == 0)
+			Fl::awake(progress_update_callback, this);
+	}
+
+	void update_progress_bar()
+	{
+		if (!rendering_.load())
+			return;
+		const int current = progress_current_.load();
+		const int total = progress_total_.load();
+		progress_.maximum(float(std::max(1, total)));
+		progress_.value(float(current));
+		progress_.copy_label(("Lines: " + std::to_string(current) + " / " +
+			std::to_string(total)).c_str());
+	}
+
 	static std::string shell_quote(const std::string& value)
 	{
 		std::string quoted = "'";
@@ -527,7 +582,7 @@ private:
 			fl_alert("Could not write the PPM image to \"%s\".", filename);
 			return;
 		}
-		status_.label("Image saved");
+		progress_.copy_label("Image saved");
 	}
 
 	void start_render()
@@ -557,7 +612,13 @@ private:
 			const std::string type = type_.text() ? type_.text() : "plain";
 			const bool draw_coordinate_grid = grid_.value() != 0;
 			render_button_.deactivate();
-			status_.label("Rendering...");
+			rendering_.store(true);
+			progress_current_.store(0);
+			progress_total_.store(height);
+			progress_update_interval_.store(std::max(1, height / 100));
+			progress_.maximum(float(height));
+			progress_.value(0);
+			progress_.copy_label(("Lines: 0 / " + std::to_string(height)).c_str());
 			preview_->redraw();
 
 			worker_ = std::thread([this, width, height, iterations, sequence, type, draw_coordinate_grid,
@@ -607,6 +668,9 @@ private:
 		}
 		catch (const std::exception& e)
 		{
+			rendering_.store(false);
+			render_button_.activate();
+			progress_.copy_label("Render failed");
 			preview_->set_drag_offset(0, 0);
 			fl_alert("%s", e.what());
 		}
@@ -616,6 +680,7 @@ private:
 	{
 		if (worker_.joinable())
 			worker_.join();
+		rendering_.store(false);
 
 		std::vector<RGB> pixels;
 		int width, height;
@@ -631,7 +696,7 @@ private:
 		render_button_.activate();
 		if (!error.empty())
 		{
-			status_.label("Render failed");
+			progress_.copy_label("Render failed");
 			preview_->set_drag_offset(0, 0);
 			fl_alert("%s", error.c_str());
 			return;
@@ -648,7 +713,8 @@ private:
 		}
 		source_image_.reset(new Fl_RGB_Image(image_bytes_.data(), width, height, 3));
 		update_preview_image();
-		status_.label("Render complete");
+		progress_.value(float(height));
+		progress_.copy_label("Render complete");
 		preview_->redraw();
 	}
 
@@ -678,7 +744,7 @@ private:
 	Fl_Button render_button_;
 	Fl_Button command_button_;
 	Fl_Button save_button_;
-	Fl_Box status_;
+	Fl_Progress progress_;
 	PreviewScroll* preview_scroll_;
 	PreviewBox* preview_;
 	Fl_Round_Button zoom_in_;
@@ -693,12 +759,20 @@ private:
 	std::string completed_error_;
 	std::vector<unsigned char> image_bytes_;
 	std::unique_ptr<Fl_RGB_Image> source_image_;
+	std::atomic<int> progress_current_{0};
+	std::atomic<int> progress_total_{0};
+	std::atomic<int> progress_update_interval_{1};
+	std::atomic<bool> rendering_{false};
+	void (*previous_render_progress_)(int, int) = nullptr;
 	bool pointer_down_ = false;
 	bool pointer_moved_ = false;
 	int drag_start_x_ = 0;
 	int drag_start_y_ = 0;
 	static constexpr int DragThreshold = 3;
+	static std::atomic<PreviewWindow*> progress_target_;
 };
+
+std::atomic<PreviewWindow*> PreviewWindow::progress_target_{nullptr};
 
 void PreviewScroll::resize(const int x, const int y, const int w, const int h)
 {
