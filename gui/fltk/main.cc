@@ -62,11 +62,20 @@ int parse_positive(const char* text, const char* label, const int minimum, const
 	return int(value);
 }
 
-double parse_coordinate(const char* text, const char* label)
+bool try_parse_coordinate(const char* text, double& value)
 {
 	char* end = nullptr;
-	const double value = std::strtod(text, &end);
-	if (text[0] == '\0' || *end != '\0' || !std::isfinite(value))
+	const double parsed = std::strtod(text, &end);
+	if (text[0] == '\0' || *end != '\0' || !std::isfinite(parsed))
+		return false;
+	value = parsed;
+	return true;
+}
+
+double parse_coordinate(const char* text, const char* label)
+{
+	double value;
+	if (!try_parse_coordinate(text, value))
 		throw std::invalid_argument(std::string(label) + " must be a finite number.");
 	return value;
 }
@@ -182,6 +191,23 @@ private:
 		const int height = std::clamp(preview_.h() - 2, 16, 4096);
 		width_.value(std::to_string(width).c_str());
 		height_.value(std::to_string(height).c_str());
+		adjust_x_range_for_aspect(width, height);
+	}
+
+	void adjust_x_range_for_aspect(const int width, const int height)
+	{
+		double x_min, x_max, y_min, y_max;
+		if (!try_parse_coordinate(x_min_.value(), x_min) ||
+			!try_parse_coordinate(x_max_.value(), x_max) ||
+			!try_parse_coordinate(y_min_.value(), y_min) ||
+			!try_parse_coordinate(y_max_.value(), y_max) ||
+			x_min >= x_max || y_min >= y_max || width <= 0 || height <= 0)
+			return;
+
+		const double center_x = (x_min + x_max) / 2.0;
+		const double half_width = (y_max - y_min) * width / (2.0 * height);
+		x_min_.value(format_coordinate(center_x - half_width).c_str());
+		x_max_.value(format_coordinate(center_x + half_width).c_str());
 	}
 
 	void update_preview_image()
