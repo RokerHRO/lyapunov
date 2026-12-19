@@ -59,10 +59,27 @@ public:
 	, owner_(owner)
 	{}
 
+	void draw() override;
 	int handle(int event) override;
+	void set_image(Fl_RGB_Image* image)
+	{
+		image_ = image;
+		drag_x_ = 0;
+		drag_y_ = 0;
+		redraw();
+	}
+	void set_drag_offset(const int x, const int y)
+	{
+		drag_x_ = x;
+		drag_y_ = y;
+		redraw();
+	}
 
 private:
 	PreviewWindow* owner_;
+	Fl_RGB_Image* image_ = nullptr;
+	int drag_x_ = 0;
+	int drag_y_ = 0;
 };
 
 int parse_positive(const char* text, const char* label, const int minimum, const int maximum)
@@ -124,9 +141,9 @@ public:
 	, status_(20, 506, 200, 30, "Ready")
 	, preview_scroll_(nullptr)
 	, preview_(nullptr)
-	, zoom_in_(240, 590, 190, 30, "Zoom in 125%")
+	, zoom_in_(240, 590, 190, 30, "Zoom in 200%")
 	, center_point_(430, 590, 190, 30, "Center here")
-	, zoom_out_(620, 590, 190, 30, "Zoom out 125%")
+	, zoom_out_(620, 590, 190, 30, "Zoom out 50%")
 	{
 		window_.begin();
 		width_.value("256");
@@ -245,10 +262,81 @@ private:
 		preview_->resize(preview_scroll_->x() + Fl::box_dx(preview_scroll_->box()),
 			preview_scroll_->y() + Fl::box_dy(preview_scroll_->box()),
 			source_image_->w(), source_image_->h());
-		preview_->image(source_image_.get());
+		preview_->set_image(source_image_.get());
 		preview_scroll_->init_sizes();
 		preview_scroll_->scroll_to(0, 0);
 		preview_scroll_->redraw();
+	}
+
+	void preview_pointer_down(const int x, const int y)
+	{
+		if (!render_button_.active() || !source_image_)
+		{
+			pointer_down_ = false;
+			return;
+		}
+
+		pointer_down_ = true;
+		pointer_moved_ = false;
+		drag_start_x_ = x;
+		drag_start_y_ = y;
+	}
+
+	void preview_pointer_drag(const int x, const int y)
+	{
+		if (!pointer_down_)
+			return;
+
+		const int dx = x - drag_start_x_;
+		const int dy = y - drag_start_y_;
+		if (std::max(std::abs(dx), std::abs(dy)) >= DragThreshold)
+		{
+			pointer_moved_ = true;
+			preview_->set_drag_offset(dx, dy);
+		}
+	}
+
+	void preview_pointer_up(const int x, const int y)
+	{
+		if (!pointer_down_)
+			return;
+
+		pointer_down_ = false;
+		const int dx = x - drag_start_x_;
+		const int dy = y - drag_start_y_;
+		pointer_moved_ = pointer_moved_ ||
+			std::max(std::abs(dx), std::abs(dy)) >= DragThreshold;
+		if (!pointer_moved_)
+		{
+			preview_clicked(x, y);
+			return;
+		}
+
+		preview_->set_drag_offset(dx, dy);
+		try
+		{
+			const double x_min = parse_coordinate(x_min_.value(), "X minimum");
+			const double x_max = parse_coordinate(x_max_.value(), "X maximum");
+			const double y_min = parse_coordinate(y_min_.value(), "Y minimum");
+			const double y_max = parse_coordinate(y_max_.value(), "Y maximum");
+			if (x_min >= x_max || y_min >= y_max)
+				throw std::invalid_argument("Each coordinate minimum must be less than its maximum.");
+
+			const double x_shift = (preview_scroll_->xposition() - dx) * (x_max - x_min) /
+				source_image_->w();
+			const double y_shift = (dy - preview_scroll_->yposition()) * (y_max - y_min) /
+				source_image_->h();
+			x_min_.value(format_coordinate(x_min + x_shift).c_str());
+			x_max_.value(format_coordinate(x_max + x_shift).c_str());
+			y_min_.value(format_coordinate(y_min + y_shift).c_str());
+			y_max_.value(format_coordinate(y_max + y_shift).c_str());
+			start_render();
+		}
+		catch (const std::exception& e)
+		{
+			preview_->set_drag_offset(0, 0);
+			fl_alert("%s", e.what());
+		}
 	}
 
 	void preview_clicked(const int x, const int y)
@@ -269,9 +357,9 @@ private:
 			const double center_y = y_max - v * (y_max - y_min);
 			double zoom = 1.0;
 			if (zoom_in_.value())
-				zoom = 1.25;
+				zoom = 2.0;
 			else if (zoom_out_.value())
-				zoom = 0.8;
+				zoom = 0.5;
 
 			const double half_width = (x_max - x_min) / (2.0 * zoom);
 			const double half_height = (y_max - y_min) / (2.0 * zoom);
@@ -283,6 +371,7 @@ private:
 		}
 		catch (const std::exception& e)
 		{
+			preview_->set_drag_offset(0, 0);
 			fl_alert("%s", e.what());
 		}
 	}
@@ -364,6 +453,7 @@ private:
 		}
 		catch (const std::exception& e)
 		{
+			preview_->set_drag_offset(0, 0);
 			fl_alert("%s", e.what());
 		}
 	}
@@ -388,11 +478,12 @@ private:
 		if (!error.empty())
 		{
 			status_.label("Render failed");
+			preview_->set_drag_offset(0, 0);
 			fl_alert("%s", error.c_str());
 			return;
 		}
 
-		preview_->image(nullptr);
+		preview_->set_image(nullptr);
 		source_image_.reset();
 		image_bytes_.resize(pixels.size() * 3);
 		for (size_t i = 0; i < pixels.size(); ++i)
@@ -446,6 +537,11 @@ private:
 	std::string completed_error_;
 	std::vector<unsigned char> image_bytes_;
 	std::unique_ptr<Fl_RGB_Image> source_image_;
+	bool pointer_down_ = false;
+	bool pointer_moved_ = false;
+	int drag_start_x_ = 0;
+	int drag_start_y_ = 0;
+	static constexpr int DragThreshold = 3;
 };
 
 void PreviewScroll::resize(const int x, const int y, const int w, const int h)
@@ -458,10 +554,26 @@ int PreviewBox::handle(const int event)
 {
 	if (event == FL_PUSH && Fl::event_button() == FL_LEFT_MOUSE)
 	{
-		owner_->preview_clicked(Fl::event_x() - x(), Fl::event_y() - y());
+		owner_->preview_pointer_down(Fl::event_x() - x(), Fl::event_y() - y());
+		return 1;
+	}
+	if (event == FL_DRAG)
+	{
+		owner_->preview_pointer_drag(Fl::event_x() - x(), Fl::event_y() - y());
+		return 1;
+	}
+	if (event == FL_RELEASE)
+	{
+		owner_->preview_pointer_up(Fl::event_x() - x(), Fl::event_y() - y());
 		return 1;
 	}
 	return Fl_Box::handle(event);
+}
+
+void PreviewBox::draw()
+{
+	if (image_)
+		image_->draw(x() + drag_x_, y() + drag_y_);
 }
 
 } // namespace
