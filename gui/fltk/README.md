@@ -7,7 +7,9 @@ resizable preview supports optional size synchronization, grid rendering,
 editable X/Y/Z ranges and D/E parameters, and click-to-zoom, recenter, or
 zoom-out actions. Rendered images are displayed at 1:1 pixel size; scrollbars
 appear when the image is larger than the preview area. Dragging pans the
-coordinate range and rerenders it when the drag ends.
+coordinate range and rerenders it when the drag ends. The command-line button
+shows a matching `lyapunov` invocation, and the save button writes the current
+render as a PPM image.
 
 On Debian/Ubuntu, install FLTK development files:
 
