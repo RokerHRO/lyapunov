@@ -6,7 +6,8 @@ generated UI sources. It uses APIs available in both FLTK 1.3 and 1.4. The
 resizable preview supports optional size synchronization, grid rendering,
 editable X/Y/Z ranges and D/E parameters, and click-to-zoom, recenter, or
 zoom-out actions. Rendered images are displayed at 1:1 pixel size; scrollbars
-appear when the image is larger than the preview area.
+appear when the image is larger than the preview area. Dragging pans the
+coordinate range and rerenders it when the drag ends.
 
 On Debian/Ubuntu, install FLTK development files:
 
