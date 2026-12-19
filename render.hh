@@ -6,7 +6,8 @@
 
 #include "fractal_type.hh"
 
-// will be called by render_lyapunov() regularly to inform about the render progress.
+// will be called by render_lyapunov() after each completed line, with the
+// number of completed lines and the total line count.
 // can be set to another function, e.g. to show progress bar etc.
 // default: points to a function that just print the progress to stderr.
 extern void (*render_progress)(int current, int total);
