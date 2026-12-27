@@ -153,6 +153,7 @@ Linux: g++/clang++).
   `open(..., encoding="utf-16")`); write multi-line Python to a `.py` file;
   `Select-Object -First` can break native-command pipelines (exit -1, a
   test artifact, not a bug).
+- Keep `TODO.md` updated when identifying technical debt or explicitly deferred improvements.
 
 ## Git
 
