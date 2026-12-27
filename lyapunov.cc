@@ -196,8 +196,8 @@ void make_threeplanes()
 
 	static constexpr WindowPose pose_bc{
 		{0.5, 0.0, 0.0},
-		{0.0, 0.0, 1.0},
-		{0.0, 1.0, 0.0}
+		{0.0, 1.0, 0.0},
+		{0.0, 0.0, 1.0}
 	};
 
 	const unsigned W = fractal_params.b.size;
