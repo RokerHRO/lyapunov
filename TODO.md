@@ -38,6 +38,22 @@ unless the implementation approach has already been agreed upon.
   Verify that coordinate transformations and window poses produce
   the expected positions in the ABC parameter space.
 
+- [ ] **Add geometric consistency tests for threeplanes**
+
+  Verify that the three generated cross-sections share identical
+  pixel values along their common axes:
+
+  - AB and AC: compare the middle column (A axis).
+  - AB and BC: compare the middle row (B axis).
+  - AC and BC: compare the middle row of AC with the middle column
+    of BC (C axis), accounting for the different image orientations.
+
+  Use odd image dimensions to ensure that the center is represented
+  by an exact pixel row or column.
+
+  These tests should verify the geometric consistency of the
+  `WindowPose` definitions and `scale_pose()` implementation.
+
 ## Documentation
 
 - [ ] **Keep README and CLI help synchronized**
