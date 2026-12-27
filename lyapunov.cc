@@ -154,25 +154,89 @@ WindowPose scale_pose(const WindowPose& pose, unsigned width, unsigned height)
 	const double offset_u = double((side - width) / 2) / side;
 	const double offset_v = double((side - height) / 2) / side;
 
-	const WindowPose result {
-		.corner = {
-			pose.corner.x - result.u_axis.x * offset_u - result.v_axis.x * offset_v,
-			pose.corner.y - result.u_axis.y * offset_u - result.v_axis.y * offset_v,
-			pose.corner.z - result.u_axis.z * offset_u - result.v_axis.z * offset_v
-		},
-		.u_axis = {
-			pose.u_axis.x * su,
-			pose.u_axis.y * su,
-			pose.u_axis.z * su
-		},
-		.v_axis = {
-			pose.v_axis.x * sv,
-			pose.v_axis.y * sv,
-			pose.v_axis.z * sv
-		}
+	const Vec3 u_axis {
+		pose.u_axis.x * su,
+		pose.u_axis.y * su,
+		pose.u_axis.z * su
 	};
 
-	return result;
+	const Vec3 v_axis {
+		pose.v_axis.x * sv,
+		pose.v_axis.y * sv,
+		pose.v_axis.z * sv
+	};
+
+	return {
+		.corner = {
+			pose.corner.x - u_axis.x * offset_u - v_axis.x * offset_v,
+			pose.corner.y - u_axis.y * offset_u - v_axis.y * offset_v,
+			pose.corner.z - u_axis.z * offset_u - v_axis.z * offset_v
+		},
+		.u_axis = u_axis,
+		.v_axis = v_axis
+	};
+}
+
+
+
+
+void make_threeplanes()
+{
+	static constexpr WindowPose pose_ab{
+		{0.0, 0.0, 0.5},
+		{0.0, 1.0, 0.0},
+		{1.0, 0.0, 0.0}
+	};
+
+	static constexpr WindowPose pose_ac{
+		{0.0, 0.5, 0.0},
+		{0.0, 0.0, 1.0},
+		{1.0, 0.0, 0.0}
+	};
+
+	static constexpr WindowPose pose_bc{
+		{0.5, 0.0, 0.0},
+		{0.0, 0.0, 1.0},
+		{0.0, 1.0, 0.0}
+	};
+
+	const unsigned W = fractal_params.b.size;
+	const unsigned H = fractal_params.a.size;
+	const unsigned F = fractal_params.c.size;
+
+	if (F == 0)
+		throw std::invalid_argument("threeplanes requires -f <frames> (C-axis resolution).");
+
+	if (format == "3df")
+		throw std::invalid_argument("threeplanes only supports PPM output, not 3df.");
+
+	const std::string original_outfile = outfile;
+	std::string output_base = outfile;
+
+	if (output_base.ends_with(".ppm"))
+		output_base.resize(output_base.size() - 4);
+
+	auto render_plane = [&](const char* suffix, const WindowPose& pose,
+                        unsigned width, unsigned height)
+	{
+		// TODO: get rid of overwriting global config variables!
+		fractal_params.a.size = height;
+		fractal_params.b.size = width;
+		fractal_type = std::make_unique<Flight>(
+			fractal_params.a, fractal_params.b, fractal_params.c,
+			fractal_params.d, fractal_params.e,
+			std::make_unique<FixedPosePath>(scale_pose(pose, width, height))
+		);
+
+		if (!original_outfile.empty())
+			outfile = output_base + "-" + suffix;
+
+		make_ppm(0);
+	};
+	
+	render_plane("AB", pose_ab, W, H);
+	render_plane("AC", pose_ac, F, H);
+	render_plane("BC", pose_bc, F, W);
 }
 
 
@@ -578,8 +642,6 @@ int main(int argc, char** argv) try
 		throw std::invalid_argument("Option -A (animate warp) requires -w <warp>.");
 
 	std::unique_ptr<Warp> warp = warp_name.empty() ? nullptr : make_warp(warp_name, warp_params, warp_animated);
-	fractal_type = make_fractal_type(type, fractal_params.a, fractal_params.b, fractal_params.c,
-		fractal_params.d, fractal_params.e, params, std::move(warp));
 
 	if (case_hash(format) == "3df"_case && fractal_params.c.size == 0)
 		throw std::invalid_argument("3df output requires a z dimension: use -f <frames>.");
@@ -591,20 +653,30 @@ int main(int argc, char** argv) try
 		if (case_hash(format) == "3df"_case)
 			throw std::invalid_argument("Option -r (post frame command) is only supported with pnm/ppm output.");
 	}
-
-	switch (case_hash(format))
+	
+	if(type == "threeplanes")
 	{
-		case "pnm"_case   : [[fallthrough]];
-		case "ppm"_case   : make_ppm(); break;
+		make_threeplanes();
+	}else{
+		fractal_type = make_fractal_type(type,
+				fractal_params.a, fractal_params.b, fractal_params.c,
+				fractal_params.d, fractal_params.e, params, std::move(warp)
+			);
 
-		case "3df"_case   : make_3df(); break;
+		switch (case_hash(format))
+		{
+			case "pnm"_case   : [[fallthrough]];
+			case "ppm"_case   : make_ppm(); break;
 
-		case "help"_case  : [[fallthrough]];
-		case "-h"_case    : [[fallthrough]];
-		case "--help"_case: print_format_help(stdout); return 0;
-		default: print_format_help(stderr); return 1;
+			case "3df"_case   : make_3df(); break;
+
+			case "help"_case  : [[fallthrough]];
+			case "-h"_case    : [[fallthrough]];
+			case "--help"_case: print_format_help(stdout); return 0;
+			default: print_format_help(stderr); return 1;
+		}
 	}
-
+	
 	fflush(stdout);
 	const auto program_end = std::chrono::system_clock::now();
 	const std::chrono::hh_mm_ss hms{ program_end - program_start};
