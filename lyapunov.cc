@@ -138,6 +138,44 @@ void make_ppm()
 	}
 }
 
+
+WindowPose scale_pose(const WindowPose& pose, unsigned width, unsigned height)
+{
+	if (width == 0 || height == 0)
+		throw std::invalid_argument("scale_pose: width and height must be > 0");
+
+	const unsigned side = std::max(width, height);
+
+	const double su = double(side) / width;
+	const double sv = double(side) / height;
+
+	// Offset introduced by Flight::per_pixel() when embedding
+	// the rectangular image into a square coordinate system.
+	const double offset_u = double((side - width) / 2) / side;
+	const double offset_v = double((side - height) / 2) / side;
+
+	const WindowPose result {
+		.corner = {
+			pose.corner.x - result.u_axis.x * offset_u - result.v_axis.x * offset_v,
+			pose.corner.y - result.u_axis.y * offset_u - result.v_axis.y * offset_v,
+			pose.corner.z - result.u_axis.z * offset_u - result.v_axis.z * offset_v
+		},
+		.u_axis = {
+			pose.u_axis.x * su,
+			pose.u_axis.y * su,
+			pose.u_axis.z * su
+		},
+		.v_axis = {
+			pose.v_axis.x * sv,
+			pose.v_axis.y * sv,
+			pose.v_axis.z * sv
+		}
+	};
+
+	return result;
+}
+
+
 void make_3df()
 {
 	if (!outfile.empty())
