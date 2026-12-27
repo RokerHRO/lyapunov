@@ -35,9 +35,12 @@ Linux: g++/clang++).
 ## Code layout and conventions
 
 - The fractal computation lives in the static library `lyapunovlib`;
-  shared code goes into the library, **not** into `lyapunov.cc`.
-  `lyapunov.cc` is the CLI driver only (getopt, help text, file streams,
-  the post-frame command). Future GUI programs link `lyapunovlib` too.
+  shared code goes into the library, not into `lyapunov.cc`.
+  `lyapunov.cc` is the CLI driver (getopt, help text, output-mode
+  orchestration, file streams, the post-frame command).
+  Output modes that combine multiple existing renderings may be
+  implemented in the CLI driver without introducing a new FractalType.
+  Future GUI programs link `lyapunovlib` too.
 - One topic per module: `fractal_params.hh/.cc` (the FractalParams struct:
   dimensions, max_iter, sequence, d/e, color-map range, filename
   patterns), `fractal_type.hh/.cc` (all fractal types; helpers in the
@@ -99,6 +102,23 @@ Linux: g++/clang++).
    (360 degrees, seamless loop for integer frequencies). Documented
    exceptions that reject `-A`: `zoom` (already animated) and `inversion`
    (no sensible ramp).
+
+## Adding a new output mode
+
+* Not every new rendering mode requires a new `FractalType`.
+  If a feature combines multiple existing renderings, consider
+  implementing it as an output-mode function in `lyapunov.cc`
+  instead of introducing a new `FractalType` subclass.
+* Reuse existing fractal types and rendering infrastructure
+  wherever possible.
+* Document the new mode in both the CLI help text and README.
+  Keep the descriptions consistent, including supported output
+  formats, output filenames and parameter semantics.
+* Reject unsupported output formats explicitly.
+* Restore modified global parameters and output settings after
+  rendering, including when an exception occurs.
+* Add tests for output dimensions, filenames, supported formats
+  and unchanged behavior of existing rendering modes.
 
 ## Naming of committed media (`img/`)
 
