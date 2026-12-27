@@ -335,7 +335,10 @@ public:
 private:
 	std::unique_ptr<FlightPath> path;
 	std::unique_ptr<Warp> warp; // optional distortion of the window (nullptr: none)
-	// cached by per_image (called once per frame before the parallel pixel loop)
+
+	// Cached by per_image(). The renderer must call per_image()
+	// once per frame before entering the parallel pixel loop.
+	// Frames must not be processed concurrently on the same instance.
 	mutable WindowPose pose{};
 	mutable unsigned pose_frame{~0u};
 };
