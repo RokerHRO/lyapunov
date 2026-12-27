@@ -104,6 +104,23 @@ public:
 	virtual void dumpPathData(std::ostream&, unsigned) const {}
 };
 
+
+class FixedPosePath final : public FlightPath
+{
+public:
+	explicit FixedPosePath(const WindowPose& pose)
+	: pose(pose)
+	{}
+
+	WindowPose poseAt(unsigned, unsigned) const override { return pose; }
+
+	[[nodiscard]] const char* name() const override { return "threeplane"; }
+
+private:
+	const WindowPose pose;
+};
+
+
 // a distortion applied to the normalized image window coordinates before the
 // flight mapping: u = (column+0.5)/b.size (horizontal), v = (line+0.5)/a.size
 // (vertical), both in [0,1]. Any warp can be combined with any flight path.
