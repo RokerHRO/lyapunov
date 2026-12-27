@@ -86,6 +86,7 @@ Usage: lyapunov [-W width] [-H height] [-f frames] [-s sequence] [-i max_iter]
 
 #### Fractal types
 * `plain`  : just a 2D image or an animation of a linear flight through the 3D cube
+* `threeplanes`: generates always 3 images as cross-sections through the center of the three-dimensional ABC parameter space.
 * `6sides` : tilts the (A,B) slice at `C=cmin` about 6 cube edges (90 degrees each, axes A,C,B,A,C,B), visiting all 6 faces of the ABC cube. `-p [rotate][,ease]`: rotate 1: the window rotates 180 degrees in the plane over the animation (seamless loop); ease 1: smoothstep timing, the window settles at every face; ease 2: quaternion Catmull-Rom path through the faces (continuous axis blend, cruise).
 * `wander` : the window center wanders along a closed Catmull-Rom spline through N random keyframes (uniformly random centers inside the ABC cube, random orientations, constant cruise speed), seamless loop. `-p [keyframes][,seed][,scale]` (default `6,0,1.0`; keyframes >= 3, the same seed reproduces the same tour, scale = window size relative to a cube face, < 1 = zoom).
 * `rotor` : the (A,B) slice at `C=0.5` (A vertical, B horizontal in the image) spins in place about an axis through the cube center, a whole number of full turns over the animation, seamless loop. `-p [ax,ay,az][,turns]` (default `1,0,0,1`: the A axis, one turn; e.g. `1,1,1` = the space diagonal).
@@ -168,6 +169,31 @@ ffmpeg -i ani-ABCD-%03d.ppm -r 25 ani.mp4
 ```
 
 ### Examples
+
+### threeplanes
+
+The `threeplanes` fractal type generates three orthogonal cross-sections
+through the center of the three-dimensional ABC parameter space.
+
+It produces three separate PPM images:
+
+- `<output>-AB.ppm`: A/B plane, with C fixed at its midpoint.
+- `<output>-AC.ppm`: A/C plane, with B fixed at its midpoint.
+- `<output>-BC.ppm`: B/C plane, with A fixed at its midpoint.
+
+The image dimensions are derived from the corresponding axis resolutions:
+
+| Image | Width | Height |
+|-------|------:|-------:|
+| AB    | `-W` (B resolution) | `-H` (A resolution) |
+| AC    | `-f` (C resolution) | `-H` (A resolution) |
+| BC    | `-f` (C resolution) | `-W` (B resolution) |
+
+For example:
+
+```bash
+lyapunov -t threeplanes -H 512 -W 768 -f 256 -o slices
+```
 
 #### Circle animation
 <img src="img/anim-circle-ABCDBBCDDA.gif" align="right">

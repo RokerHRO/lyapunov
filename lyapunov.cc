@@ -285,6 +285,7 @@ void print_type_help(FILE* f)
 {
 	fprintf(f, "Fractal types:\n"
 		"\tplain  : A=y axis, B=x axis, C=z axis (animation or 3rd dimension), D=fix, E=fix\n"
+		"\tthreeplanes: three orthogonal cross-sections through ABC parameter space.\n"
 		"\t6sides : tilts the (A,B) slice at C=cmin about 6 cube edges (90 degrees each,\n"
 		"\t         axes A,C,B,A,C,B), visiting all 6 faces of the ABC cube. D=fix, E=fix\n"
 		"\t         -p [rotate][,ease]: rotate 1: the window rotates 180 degrees in the\n"
