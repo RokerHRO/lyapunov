@@ -549,7 +549,7 @@ void Sphere::per_pixel(double values[5], unsigned /*frame*/, unsigned line, unsi
 	const auto pl = sc_line.at(line);
 	const auto pc = sc_column.at(column);
 	values[1] = center_b + pl.s * pc.c * radius_b;
-	values[2] = center_b - pl.s * pc.s * radius_c;
+	values[2] = center_c - pl.s * pc.s * radius_c;
 }
 
 std::vector<SinCos> Sphere::calculate_line_vector() const
