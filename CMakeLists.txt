@@ -2,6 +2,13 @@ cmake_minimum_required(VERSION 3.20)
 
 project(lyapunov VERSION 2.0.0 LANGUAGES CXX)
 
+# Default to Release build if no build type is specified.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
